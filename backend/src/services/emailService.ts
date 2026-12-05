@@ -192,9 +192,9 @@ export type OtpPurpose = "login" | "register";
 const OTP_EMAIL_COPY: Record<OtpUserType, Record<OtpPurpose, { subject: string; heading: string; intro: string }>> = {
   Customer: {
     register: {
-      subject: "Welcome to Exnshop — verify your email",
-      heading: "Welcome to Exnshop!",
-      intro: "Use the code below to verify your email and finish creating your account.",
+      subject: "Your Exnshop verification code",
+      heading: "Exnshop",
+      intro: "Use the code below to verify your email and create your Exnshop account.",
     },
     login: {
       subject: "Your Exnshop login code",
@@ -204,9 +204,9 @@ const OTP_EMAIL_COPY: Record<OtpUserType, Record<OtpPurpose, { subject: string; 
   },
   Seller: {
     register: {
-      subject: "Welcome to Exnshop Seller Portal — verify your email",
+      subject: "Your Exnshop Seller verification code",
       heading: "Exnshop Seller Portal",
-      intro: "Thanks for registering as a seller on Exnshop! Use the code below to verify your email and activate your account.",
+      intro: "Use the code below to verify your email for your Exnshop Seller account.",
     },
     login: {
       subject: "Your Exnshop Seller login code",
@@ -216,9 +216,9 @@ const OTP_EMAIL_COPY: Record<OtpUserType, Record<OtpPurpose, { subject: string; 
   },
   Delivery: {
     register: {
-      subject: "Welcome to Exnshop Delivery Partners — verify your email",
+      subject: "Your Exnshop Delivery Partner verification code",
       heading: "Exnshop Delivery Partners",
-      intro: "Thanks for registering as a delivery partner! Use the code below to verify your email and activate your account.",
+      intro: "Use the code below to verify your email for your Exnshop Delivery Partner account.",
     },
     login: {
       subject: "Your Exnshop Delivery Partner login code",
@@ -228,9 +228,9 @@ const OTP_EMAIL_COPY: Record<OtpUserType, Record<OtpPurpose, { subject: string; 
   },
   Admin: {
     register: {
-      subject: "Welcome to Exnshop Admin — verify your email",
+      subject: "Your Exnshop Admin verification code",
       heading: "Exnshop Admin",
-      intro: "Use the code below to verify your email and activate your account.",
+      intro: "Use the code below to verify your email for your Exnshop Admin account.",
     },
     login: {
       subject: "Your Exnshop Admin login code",
@@ -259,6 +259,13 @@ export async function sendOtpEmail(
     const mailOptions = {
       from: `"${process.env.MAIL_FROM_NAME || "Exnshop"}" <${process.env.MAIL_FROM || process.env.SMTP_USER}>`,
       to: toEmail,
+      replyTo: process.env.SUPPORT_EMAIL || process.env.MAIL_FROM || process.env.SMTP_USER,
+      // Transactional-mail headers: tell mail filters this is an automatic one-to-one message, not bulk.
+      headers: {
+        "Auto-Submitted": "auto-generated",
+        "X-Auto-Response-Suppress": "All",
+        Precedence: "transactional",
+      },
       subject: copy.subject,
       html: `
         <div style="font-family: Arial, sans-serif; color: #333; max-width: 480px; margin: 0 auto; border: 1px solid #e0e0e0; border-radius: 8px; overflow: hidden;">
@@ -275,8 +282,16 @@ export async function sendOtpEmail(
           </div>
         </div>
       `,
-      text: `${copy.intro} Your code is: ${code} (expires in 10 minutes)`,
+      text: `Hi ${recipientName},\n\n${copy.intro}\n\nYour verification code: ${code}\n\nIt expires in 10 minutes. Do not share this code with anyone.\nIf you didn't request this, you can safely ignore this email.\n\n— Exnshop`,
     };
+
+    const fromAddr = (process.env.MAIL_FROM || process.env.SMTP_USER || "").toLowerCase();
+    const authUser = (process.env.SMTP_USER || "").toLowerCase();
+    if (fromAddr.includes("@") && authUser.includes("@")) {
+      const fd = fromAddr.split("@")[1];
+      const ad = authUser.split("@")[1];
+      if (fd !== ad) console.warn(`[EMAIL] MAIL_FROM domain (${fd}) differs from SMTP_USER domain (${ad}); this commonly sends OTPs to spam. Use a From address on the domain the SMTP service is verified for (SPF/DKIM).`);
+    }
 
     const info = await transporter.sendMail(mailOptions);
     return { success: true, messageId: info.messageId };

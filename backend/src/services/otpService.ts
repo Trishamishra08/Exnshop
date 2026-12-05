@@ -471,6 +471,13 @@ async function deliverOtp(mobile: string, otp: string): Promise<void> {
   }
 }
 
+/** Delete expired codes and all but the newest 2 for this target, leaving room for the new one (max 3 valid). */
+async function pruneOldCodes(Model: any, filter: Record<string, any>): Promise<void> {
+  await Model.deleteMany({ ...filter, expiresAt: { $lt: new Date() } });
+  const keep = await Model.find(filter).sort({ createdAt: -1 }).limit(2).select("_id").lean();
+  await Model.deleteMany({ ...filter, _id: { $nin: keep.map((k: any) => k._id) } });
+}
+
 /**
  * Save OTP to database (mobile must be normalized to 10 digits for schema)
  */
@@ -486,7 +493,8 @@ async function saveOtpToDb(
     );
   }
 
-  await Otp.deleteMany({ mobile: normalizedMobile, userType });
+  // Keep the last few unexpired codes valid (a resend must not kill the code the user already received).
+  await pruneOldCodes(Otp, { mobile: normalizedMobile, userType });
   await Otp.create({
     mobile: normalizedMobile,
     otp: otp.trim(),
@@ -804,7 +812,9 @@ async function saveEmailOtpToDb(
   userType: "Seller" | "Admin" | "Customer" | "Delivery",
 ): Promise<void> {
   const normalizedEmail = email.trim().toLowerCase();
-  await EmailOtp.deleteMany({ email: normalizedEmail, userType });
+  // Keep the last few unexpired codes valid: a resend, a double tap or a delayed email must not
+  // invalidate the code the user is actually looking at.
+  await pruneOldCodes(EmailOtp, { email: normalizedEmail, userType });
   await EmailOtp.create({
     email: normalizedEmail,
     otp: otp.trim(),
